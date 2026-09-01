@@ -1,10 +1,389 @@
-# demo
+```powershell
+# ============================================================
+# DSH Portable Launcher
+# ============================================================
 
-$port = 3080  
-$listener = Get-NetTCPConnection -LocalPort $port -ErrorAction SilentlyContinue
-if ($listener) {
-    Write-Host "dsh web is Already running (PID: $($listener.OwningProcess))"
-} else {
-    $env:LITELLM_DROP_PARAMS = "true"
-    & "$bin\npx.cmd" --prefix $globalDir --cache $cacheDir @deepseek-ai/dsh web
+$ErrorActionPreference = "Stop"
+
+# ============================================================
+# Base paths
+# ============================================================
+
+$base = $PSScriptRoot
+
+if (-not $base) {
+    $base = $PWD.Path
 }
+
+$node      = Join-Path $base "node"
+$bin       = Join-Path $node "node-v24.19.0-win-x64"
+$globalDir = Join-Path $node "global"
+$cacheDir  = Join-Path $node "cache"
+
+$nodeExe   = Join-Path $bin "node.exe"
+$npmCmd    = Join-Path $bin "npm.cmd"
+$npxCmd    = Join-Path $bin "npx.cmd"
+$dshCmd    = Join-Path $globalDir "dsh.cmd"
+
+$dshHome   = Join-Path $base "dsh"
+
+$nodeZip   = Join-Path $base "node.zip"
+
+# ============================================================
+# Configuration
+# ============================================================
+
+$nodeVersion = "node-v24.19.0-win-x64"
+
+$nodeUrl = "https://abc.feg.com.tw/share/ehr/pages/dev/node-v24.19.0-win-x64.zip"
+
+$dshVersion = "0.1.1-rc.2"
+
+$dshBaseUrl = "https://abc.feg.com.tw/vx"
+
+$dshModel = "deepseek-v4-flash"
+
+$port = 3080
+
+$hostAddress = "127.0.0.1"
+
+$plugin = "github:wuzhiping/cordis-plugins#path:/zhtw-traditional-chinese"
+
+# ============================================================
+# Log helpers
+# ============================================================
+
+function Log($message) {
+    Write-Host "[$(Get-Date -Format 'HH:mm:ss')] $message"
+}
+
+function Fail($message) {
+    Write-Host ""
+    Write-Host "ERROR: $message" -ForegroundColor Red
+    Write-Host ""
+    exit 1
+}
+
+# ============================================================
+# Prepare directories
+# ============================================================
+
+New-Item -ItemType Directory -Force -Path $node | Out-Null
+New-Item -ItemType Directory -Force -Path $globalDir | Out-Null
+New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+New-Item -ItemType Directory -Force -Path $dshHome | Out-Null
+
+# ============================================================
+# Environment
+# ============================================================
+
+$env:DEEPSEEK_BASE_URL = $dshBaseUrl
+$env:DSH_MODEL = $dshModel
+$env:DSH_HOME = $dshHome
+$env:LITELLM_DROP_PARAMS = "true"
+
+# Portable Node / npm global
+$env:NPM_CONFIG_PREFIX = $globalDir
+$env:NPM_CONFIG_CACHE = $cacheDir
+
+# Put portable Node first
+$env:Path = "$bin;$globalDir;$env:Path"
+
+# ============================================================
+# 1. Node.js
+# ============================================================
+
+if (-not (Test-Path $nodeExe)) {
+
+    Log "Node.js not found."
+    Log "Downloading Node.js..."
+
+    try {
+        Invoke-WebRequest `
+            -Uri $nodeUrl `
+            -OutFile $nodeZip `
+            -UseBasicParsing
+    }
+    catch {
+        Fail "Node.js download failed: $($_.Exception.Message)"
+    }
+
+    Log "Extracting Node.js..."
+
+    try {
+        Expand-Archive `
+            -Path $nodeZip `
+            -DestinationPath $node `
+            -Force
+    }
+    catch {
+        Fail "Node.js extraction failed: $($_.Exception.Message)"
+    }
+
+    Remove-Item $nodeZip -Force -ErrorAction SilentlyContinue
+
+    if (-not (Test-Path $nodeExe)) {
+        Fail "Node.js installation failed. Missing: $nodeExe"
+    }
+
+    Log "Node.js installed."
+}
+else {
+    Log "Node.js already exists."
+}
+
+# ============================================================
+# 2. dsh
+# ============================================================
+
+$dshPackageJson = Join-Path `
+    $globalDir `
+    "node_modules\@deepseek-ai\dsh\package.json"
+
+$needDshInstall = $true
+
+if (Test-Path $dshPackageJson) {
+
+    try {
+
+        $dshPackage = Get-Content `
+            $dshPackageJson `
+            -Raw |
+            ConvertFrom-Json
+
+        if ($dshPackage.version -eq $dshVersion) {
+
+            if (Test-Path $dshCmd) {
+                $needDshInstall = $false
+                Log "dsh already installed: $dshVersion"
+            }
+        }
+    }
+    catch {
+        $needDshInstall = $true
+    }
+}
+
+if ($needDshInstall) {
+
+    Log "Installing dsh $dshVersion..."
+
+    & $npmCmd `
+        --prefix $globalDir `
+        --cache $cacheDir `
+        install -g "@deepseek-ai/dsh@$dshVersion"
+
+    if ($LASTEXITCODE -ne 0) {
+        Fail "dsh installation failed."
+    }
+
+    if (-not (Test-Path $dshCmd)) {
+        Fail "dsh installed but dsh.cmd was not found: $dshCmd"
+    }
+
+    Log "dsh installed: $dshVersion"
+}
+
+# ============================================================
+# 3. pnpm
+# ============================================================
+
+$pnpmCmd = Join-Path $globalDir "pnpm.cmd"
+
+if (-not (Test-Path $pnpmCmd)) {
+
+    Log "pnpm not found. Installing..."
+
+    & $npmCmd `
+        --prefix $globalDir `
+        --cache $cacheDir `
+        install -g pnpm
+
+    if ($LASTEXITCODE -ne 0) {
+        Fail "pnpm installation failed."
+    }
+
+    Log "pnpm installed."
+}
+else {
+    Log "pnpm already exists."
+}
+
+# ============================================================
+# 4. Plugins
+# ============================================================
+
+$plugins = @(
+    @{
+        Name    = "zhtw-traditional-chinese"
+        Version = "0.1.4"
+        Source  = "github:wuzhiping/cordis-plugins#path:/zhtw-traditional-chinese"
+        Profile = "web"
+    }
+
+    # 以后继续增加：
+    #
+    # @{
+    #     Name    = "plugin-2"
+    #     Version = "1.2.0"
+    #     Source  = "github:xxx/xxx#path:/plugin-2"
+    #     Profile = "web"
+    # }
+)
+
+foreach ($pluginItem in $plugins) {
+
+    $pluginName    = $pluginItem.Name
+    $pluginVersion = $pluginItem.Version
+    $pluginSource  = $pluginItem.Source
+    $pluginProfile = $pluginItem.Profile
+
+    Log "Checking plugin: $pluginName"
+
+    # --------------------------------------------------------
+    # Get installed plugins
+    # --------------------------------------------------------
+
+    $pluginList = cmd /c "`"$dshCmd`" plugin --profile `"$pluginProfile`" list 2>&1" |
+    Out-String
+
+    # --------------------------------------------------------
+    # Parse:
+    #
+    # zhtw-traditional-chinese@0.1.4
+    #
+    # --------------------------------------------------------
+
+    $pattern = '(?m)(?:^|\s)' +
+               [regex]::Escape($pluginName) +
+               '@([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)'
+
+    $match = [regex]::Match($pluginList, $pattern)
+
+    if ($match.Success) {
+
+        $installedVersion = $match.Groups[1].Value
+
+        if ($installedVersion -eq $pluginVersion) {
+
+            Log "Plugin OK: $pluginName@$installedVersion"
+
+            continue
+        }
+
+        Log "Plugin version mismatch:"
+        Log "  Installed: $installedVersion"
+        Log "  Required : $pluginVersion"
+
+    }
+    else {
+
+        Log "Plugin not installed: $pluginName"
+    }
+
+    # --------------------------------------------------------
+    # Install / Update
+    # --------------------------------------------------------
+
+    Log "Installing/updating plugin: $pluginName@$pluginVersion"
+
+    & $npxCmd `
+        --prefix $globalDir `
+        --cache $cacheDir `
+        @deepseek-ai/dsh `
+        plugin `
+        --profile $pluginProfile `
+        add `
+        $pluginSource
+
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Plugin installation/update failed: $pluginName"
+    }
+
+    Log "Plugin installed/updated: $pluginName@$pluginVersion"
+}
+
+# ============================================================
+# 5. Check port 3080
+# ============================================================
+
+$listener = Get-NetTCPConnection `
+    -LocalPort $port `
+    -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+
+if ($listener) {
+
+    $processId = $listener.OwningProcess
+
+    Log "dsh web is already running."
+    Log "PID: $processId"
+    Log "URL: http://$hostAddress`:$port"
+
+    exit 0
+}
+
+# ============================================================
+# 6. Final validation
+# ============================================================
+
+if (-not (Test-Path $nodeExe)) {
+    Fail "node.exe not found: $nodeExe"
+}
+
+if (-not (Test-Path $dshCmd)) {
+    Fail "dsh.cmd not found: $dshCmd"
+}
+
+# ============================================================
+# 7. Start DSH
+# ============================================================
+
+Log "Starting dsh web..."
+Log "Model : $dshModel"
+Log "Host  : $hostAddress"
+Log "Port  : $port"
+Log "URL   : http://$hostAddress`:$port"
+Log ""
+
+# IMPORTANT:
+# Do NOT use npx here.
+#
+# npm global installation creates:
+#
+#   $globalDir\dsh.cmd
+#
+# Directly execute it for faster startup.
+
+& $dshCmd `
+    web `
+    --host $hostAddress `
+    --port $port `
+    --no-open
+
+# ============================================================
+# Exit
+# ============================================================
+
+$exitCode = $LASTEXITCODE
+
+if ($exitCode -ne 0) {
+    Fail "dsh web exited with code $exitCode."
+}
+
+exit 0
+
+# # 停止 dsh
+# taskkill /F /IM node.exe 2>$null; Remove-Item -Path "$PSScriptRootdsh.log" -Force -ErrorAction SilentlyContinue; Write-Output "STOPPED"
+
+```
+
+
+npm install <package> --registry=https://registry.npmmirror.com
+| 源             | 地址                                             |
+| ------------- | ---------------------------------------------- |
+| 淘宝（npmmirror） | `https://registry.npmmirror.com`               |
+| 腾讯云           | `https://mirrors.cloud.tencent.com/npm/`       |
+| 华为云           | `https://repo.huaweicloud.com/repository/npm/` |
+| 官方            | `https://registry.npmjs.org`                   |
+
