@@ -378,6 +378,7 @@ exit 0
 
 ```
 
+# npm使用其他源
 
 npm install <package> --registry=https://registry.npmmirror.com
 | 源             | 地址                                             |
@@ -387,3 +388,96 @@ npm install <package> --registry=https://registry.npmmirror.com
 | 华为云           | `https://repo.huaweicloud.com/repository/npm/` |
 | 官方            | `https://registry.npmjs.org`                   |
 
+# 安装git
+
+```powershell
+$base = $PSScriptRoot
+
+if (-not $base) {
+    $base = $PWD.Path
+}
+
+$gitDir = "$base\git"
+$gitExe = "$gitDir\cmd\git.exe"
+$gitUrl = `
+    "https://github.com/git-for-windows/git/releases/download/" +
+    "v$gitVersion.windows.1/$gitZipName"
+
+# ============================================================
+# Install Portable Git
+# ============================================================
+
+if (-not (Test-Path $gitExe)) {
+
+    Write-Host ""
+    Write-Host "========================================"
+    Write-Host "Installing Git $gitVersion"
+    Write-Host "========================================"
+
+    $gitZip = "$base\git.zip"
+
+    try {
+
+        Write-Host "Downloading:"
+        Write-Host $gitUrl
+
+        Invoke-WebRequest `
+            -Uri $gitUrl `
+            -OutFile $gitZip `
+            -UseBasicParsing `
+            -ErrorAction Stop
+
+    }
+    catch {
+
+        Write-Error "Failed to download Git:"
+        Write-Error $_.Exception.Message
+        exit 1
+    }
+
+    if (-not (Test-Path $gitZip)) {
+
+        Write-Error "Git ZIP was not downloaded."
+        exit 1
+    }
+
+    New-Item `
+        -ItemType Directory `
+        -Path $gitDir `
+        -Force | Out-Null
+
+    try {
+
+        Expand-Archive `
+            -Path $gitZip `
+            -DestinationPath $gitDir `
+            -Force `
+            -ErrorAction Stop
+
+    }
+    catch {
+
+        Write-Error "Failed to extract Git:"
+        Write-Error $_.Exception.Message
+        exit 1
+    }
+
+    Remove-Item `
+        $gitZip `
+        -Force `
+        -ErrorAction SilentlyContinue
+
+    if (-not (Test-Path $gitExe)) {
+
+        Write-Error "git.exe not found after extraction."
+        exit 1
+    }
+
+    Write-Host "Git $gitVersion installed."
+
+}
+else {
+
+    Write-Host "Git already exists."
+}
+```
