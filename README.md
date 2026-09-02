@@ -96,6 +96,8 @@ $env:Path = "$bin;$globalDir;$env:Path"
 # 0. Install Portable Git
 # ============================================================
 
+$gitVersion   = "2.51.0"
+$gitZipName = "MinGit-$gitVersion-64-bit.zip"
 $gitDir = "$base\git"
 $gitExe = "$gitDir\cmd\git.exe"
 $gitUrl = `
