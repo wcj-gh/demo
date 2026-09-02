@@ -106,17 +106,12 @@ $gitUrl = `
 
 if (-not (Test-Path $gitExe)) {
 
-    Write-Host ""
-    Write-Host "========================================"
-    Write-Host "Installing Git $gitVersion"
-    Write-Host "========================================"
-
+    Log "Installing Git $gitVersion..."
     $gitZip = "$base\git.zip"
 
     try {
 
-        Write-Host "Downloading:"
-        Write-Host $gitUrl
+        Log "Downloading Git from: $gitUrl"
 
         Invoke-WebRequest `
             -Uri $gitUrl `
@@ -127,14 +122,14 @@ if (-not (Test-Path $gitExe)) {
     }
     catch {
 
-        Write-Error "Failed to download Git:"
-        Write-Error $_.Exception.Message
+        Log "Failed to download Git:"
+        Log $_.Exception.Message
         exit 1
     }
 
     if (-not (Test-Path $gitZip)) {
 
-        Write-Error "Git ZIP was not downloaded."
+        Log "Git ZIP was not downloaded."
         exit 1
     }
 
@@ -156,8 +151,8 @@ if (-not (Test-Path $gitExe)) {
     }
     catch {
 
-        Write-Error "Failed to extract Git:"
-        Write-Error $_.Exception.Message
+        Log "Failed to extract Git:"
+        Log $_.Exception.Message
         exit 1
     }
 
@@ -168,24 +163,20 @@ if (-not (Test-Path $gitExe)) {
 
     if (-not (Test-Path $gitExe)) {
 
-        Write-Error "git.exe not found after extraction."
+        Log "git.exe not found after extraction."
         exit 1
     }
 
-    Write-Host "Git $gitVersion installed."
-
-    # 关键：让 git 把 ssh 地址自动换成 https，避免弹提
-    $env:Path = "$gitDir\cmd;$gitDir\usr\bin;$env:Path"
-    & $gitExe config --global url."https://github.com/".insteadOf "git@github.com:"
-    & $gitExe config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
-
-    Log "Git config done."
+    Log "Git installed: $gitExe"
 
 }
 else {
 
-    Write-Host "Git already exists."
+    Log "Git already exists."
 }
+
+# git join in Path
+$env:Path = "$gitDir\cmd;$gitDir\usr\bin;$env:Path"
 
 # ============================================================
 # 1. Node.js
@@ -476,21 +467,8 @@ Log "dsh web ready."
 # 挂住脚本，保持 dsh 运行（按 Ctrl+C 退出；用 taskkill、关闭终端、或者让 dsh 一直后台跑 不需要）
 # $dsh.WaitForExit()
 
-# ============================================================
-# Exit
-# ============================================================
-
-$exitCode = $LASTEXITCODE
-
-if ($exitCode -ne 0) {
-    Fail "dsh web exited with code $exitCode."
-}
-
-exit 0
-
 # # 停止 dsh
 # taskkill /F /IM node.exe 2>$null; Remove-Item -Path "$PSScriptRootdsh.log" -Force -ErrorAction SilentlyContinue; Write-Output "STOPPED"
-
 
 ```
 
