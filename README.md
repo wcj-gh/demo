@@ -143,6 +143,8 @@ if (-not (Test-Path $gitExe)) {
         -Path $gitDir `
         -Force | Out-Null
 
+    Log "Extracting Git..."
+
     try {
 
         Expand-Archive `
@@ -444,11 +446,28 @@ Log ""
 #
 # Directly execute it for faster startup.
 
-& $dshCmd `
-    web `
-    --host $hostAddress `
-    --port $port `
-    --no-open
+# 后台启动，获取进程对象
+$dsh = Start-Process $dshCmd `
+    -ArgumentList "web","--host",$hostAddress,"--port",$port,"--no-open" `
+    -PassThru -NoNewWindow
+
+# 轮询等端口就绪
+$wait = 30
+while ($wait-- -gt 0 -and -not (Get-NetTCPConnection -LocalPort $port -EA SilentlyContinue)) {
+    Start-Sleep 1
+}
+
+if ($wait -le 0) {
+    $dsh | Stop-Process -Force
+    Fail "dsh start timeout"
+}
+
+# 成功后写入时间
+Get-Date -Format "yyyy-MM-dd HH:mm:ss" | Out-File harness.txt -Encoding utf8
+Log "dsh web ready."
+
+# 挂住脚本，保持 dsh 运行（按 Ctrl+C 退出；用 taskkill、关闭终端、或者让 dsh 一直后台跑 不需要）
+# $dsh.WaitForExit()
 
 # ============================================================
 # Exit
