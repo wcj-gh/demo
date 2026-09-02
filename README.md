@@ -174,6 +174,13 @@ if (-not (Test-Path $gitExe)) {
 
     Write-Host "Git $gitVersion installed."
 
+    # 关键：让 git 把 ssh 地址自动换成 https，避免弹提
+    $env:Path = "$gitDir\cmd;$gitDir\usr\bin;$env:Path"
+    & $gitExe config --global url."https://github.com/".insteadOf "git@github.com:"
+    & $gitExe config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+    Log "Git config done."
+
 }
 else {
 
