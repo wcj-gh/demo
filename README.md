@@ -1,3 +1,5 @@
+# dsh.ps1
+
 ```powershell
 # ============================================================
 # DSH Portable Launcher
@@ -89,6 +91,91 @@ $env:NPM_CONFIG_CACHE = $cacheDir
 # Put portable Node first
 $env:Path = "$bin;$globalDir;$env:Path"
 
+
+# ============================================================
+# 0. Install Portable Git
+# ============================================================
+
+$gitDir = "$base\git"
+$gitExe = "$gitDir\cmd\git.exe"
+$gitUrl = `
+    "https://github.com/git-for-windows/git/releases/download/" +
+    "v$gitVersion.windows.1/$gitZipName"
+
+if (-not (Test-Path $gitExe)) {
+
+    Write-Host ""
+    Write-Host "========================================"
+    Write-Host "Installing Git $gitVersion"
+    Write-Host "========================================"
+
+    $gitZip = "$base\git.zip"
+
+    try {
+
+        Write-Host "Downloading:"
+        Write-Host $gitUrl
+
+        Invoke-WebRequest `
+            -Uri $gitUrl `
+            -OutFile $gitZip `
+            -UseBasicParsing `
+            -ErrorAction Stop
+
+    }
+    catch {
+
+        Write-Error "Failed to download Git:"
+        Write-Error $_.Exception.Message
+        exit 1
+    }
+
+    if (-not (Test-Path $gitZip)) {
+
+        Write-Error "Git ZIP was not downloaded."
+        exit 1
+    }
+
+    New-Item `
+        -ItemType Directory `
+        -Path $gitDir `
+        -Force | Out-Null
+
+    try {
+
+        Expand-Archive `
+            -Path $gitZip `
+            -DestinationPath $gitDir `
+            -Force `
+            -ErrorAction Stop
+
+    }
+    catch {
+
+        Write-Error "Failed to extract Git:"
+        Write-Error $_.Exception.Message
+        exit 1
+    }
+
+    Remove-Item `
+        $gitZip `
+        -Force `
+        -ErrorAction SilentlyContinue
+
+    if (-not (Test-Path $gitExe)) {
+
+        Write-Error "git.exe not found after extraction."
+        exit 1
+    }
+
+    Write-Host "Git $gitVersion installed."
+
+}
+else {
+
+    Write-Host "Git already exists."
+}
+
 # ============================================================
 # 1. Node.js
 # ============================================================
@@ -171,7 +258,7 @@ if ($needDshInstall) {
     & $npmCmd `
         --prefix $globalDir `
         --cache $cacheDir `
-        install -g "@deepseek-ai/dsh@$dshVersion"
+        install -g "@deepseek-ai/dsh@$dshVersion" --registry http://registry.npmmirror.com
 
     if ($LASTEXITCODE -ne 0) {
         Fail "dsh installation failed."
@@ -197,7 +284,7 @@ if (-not (Test-Path $pnpmCmd)) {
     & $npmCmd `
         --prefix $globalDir `
         --cache $cacheDir `
-        install -g pnpm
+        install -g pnpm --registry http://registry.npmmirror.com
 
     if ($LASTEXITCODE -ne 0) {
         Fail "pnpm installation failed."
@@ -375,6 +462,7 @@ exit 0
 
 # # 停止 dsh
 # taskkill /F /IM node.exe 2>$null; Remove-Item -Path "$PSScriptRootdsh.log" -Force -ErrorAction SilentlyContinue; Write-Output "STOPPED"
+
 
 ```
 
